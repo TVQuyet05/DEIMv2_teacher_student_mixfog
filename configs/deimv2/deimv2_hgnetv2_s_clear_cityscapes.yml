@@ -1,0 +1,50 @@
+__include__:
+  [
+    "../dataset/clear_cityscapes_detection.yml",
+    "../runtime.yml",
+    "../base/dataloader.yml",
+    "../base/optimizer.yml",
+    "../base/deimv2.yml",
+  ]
+
+output_dir: ./outputs/deimv2_hgnetv2_s_clear_cityscapes
+
+# Number of classes: person and car
+num_classes: 2
+
+HGNetv2:
+  name: "B0"
+  return_idx: [1, 2, 3]
+  freeze_at: -1
+  freeze_norm: False
+  use_lab: True
+
+HybridEncoder:
+  in_channels: [256, 512, 1024]
+  hidden_dim: 256
+  depth_mult: 0.34
+  expansion: 0.5
+  version: "dfine"
+
+DEIMTransformer:
+  num_layers: 3
+  eval_idx: -1
+
+optimizer:
+  type: AdamW
+  params:
+    - params: "^(?=.*backbone)(?!.*bn).*$"
+      lr: 0.0002
+    - params: "^(?=.*(?:norm|bn)).*$"
+      weight_decay: 0.
+
+  lr: 0.0004
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+# Training epochs
+epoches: 132
+
+# LR-Scheduler settings
+flat_epoch: 64
+no_aug_epoch: 12

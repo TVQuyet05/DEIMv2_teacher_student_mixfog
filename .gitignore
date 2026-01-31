@@ -3,6 +3,7 @@ outputs/
 ckpts/
 testenv/
 backup
+datasets/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
