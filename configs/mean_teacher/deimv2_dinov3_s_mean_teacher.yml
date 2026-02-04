@@ -1,0 +1,181 @@
+__include__:
+  [
+    "../dataset/clear_cityscapes_detection.yml",
+    "../runtime.yml",
+    "../base/optimizer.yml",
+    "../base/deimv2.yml",
+  ]
+
+output_dir: ./outputs/deimv2_dinov3_s_mean_teacher
+
+# Task type for Mean Teacher
+task: mean_teacher
+
+# Mean Teacher specific configuration
+mean_teacher:
+  # EMA decay for teacher update
+  ema_decay: 0.99
+  # Rampup length for consistency weight
+  rampup_epochs: 20
+  # Max consistency weight
+  consistency_weight: 1.0
+  # MixStyle alpha
+  mixstyle_alpha: 0.3
+  # Whether to use mixstyle
+  use_mixstyle: False
+
+# Source domain dataset (clear cityscapes - supervised)
+source_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ./datasets/clear_cityscapes_COCO/leftImg8bit/train
+    ann_file: ./datasets/clear_cityscapes_COCO/annotations/instances_train.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - { type: RandomPhotometricDistort, p: 0.5 }
+        - { type: RandomZoomOut, fill: 0 }
+        - { type: RandomIoUCrop, p: 0.8 }
+        - { type: SanitizeBoundingBoxes, min_size: 1 }
+        - { type: RandomHorizontalFlip }
+        - { type: Resize, size: [640, 640] }
+        - { type: SanitizeBoundingBoxes, min_size: 1 }
+        - { type: ConvertPILImage, dtype: "float32", scale: True }
+        - {
+            type: Normalize,
+            mean: [0.485, 0.456, 0.406],
+            std: [0.229, 0.224, 0.225],
+          }
+        - { type: ConvertBoxes, fmt: "cxcywh", normalize: True }
+  shuffle: True
+  batch_size: 2
+  num_workers: 2
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+    stop_epoch: 1000
+    ema_restart_decay: 0.9999
+
+# Target domain dataset (foggy zurich - unsupervised)
+target_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ./datasets/foggy_zurich_COCO/leftImg8bit/train
+    ann_file: ./datasets/foggy_zurich_COCO/annotations/instances_train.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - { type: RandomPhotometricDistort, p: 0.5 }
+        - { type: RandomZoomOut, fill: 0 }
+        - { type: RandomIoUCrop, p: 0.8 }
+        - { type: SanitizeBoundingBoxes, min_size: 1 }
+        - { type: RandomHorizontalFlip }
+        - { type: Resize, size: [640, 640] }
+        - { type: SanitizeBoundingBoxes, min_size: 1 }
+        - { type: ConvertPILImage, dtype: "float32", scale: True }
+        - {
+            type: Normalize,
+            mean: [0.485, 0.456, 0.406],
+            std: [0.229, 0.224, 0.225],
+          }
+        - { type: ConvertBoxes, fmt: "cxcywh", normalize: True }
+  shuffle: True
+  batch_size: 2
+  num_workers: 2
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+    stop_epoch: 1000
+    ema_restart_decay: 0.9999
+
+# Validation on target domain (foggy zurich)
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ./datasets/foggy_zurich_COCO/leftImg8bit/val
+    ann_file: ./datasets/foggy_zurich_COCO/annotations/instances_val.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - { type: Resize, size: [640, 640] }
+        - { type: ConvertPILImage, dtype: "float32", scale: True }
+        - {
+            type: Normalize,
+            mean: [0.485, 0.456, 0.406],
+            std: [0.229, 0.224, 0.225],
+          }
+  shuffle: False
+  batch_size: 4
+  num_workers: 2
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction
+
+# Model configuration
+DEIM:
+  backbone: DINOv3STAs
+
+DINOv3STAs:
+  name: vit_tiny
+  embed_dim: 192
+  weights_path: ./ckpts/vitt_distill.pt
+  interaction_indexes: [3, 7, 11]
+  num_heads: 3
+
+HybridEncoder:
+  in_channels: [192, 192, 192]
+  depth_mult: 0.67
+  expansion: 0.34
+  hidden_dim: 192
+  dim_feedforward: 512
+
+DEIMTransformer:
+  feat_channels: [192, 192, 192]
+  hidden_dim: 192
+  dim_feedforward: 512
+  num_layers: 4
+  eval_idx: -1
+
+# Optimizer - lower learning rate for fine-tuning
+optimizer:
+  type: AdamW
+  params:
+    - params: "^(?=.*.dinov3)(?!.*(?:norm|bn|bias)).*$"
+      lr: 0.00001
+    - params: "^(?=.*.dinov3)(?=.*(?:norm|bn|bias)).*$"
+      lr: 0.00001
+      weight_decay: 0.
+    - params: "^(?=.*(?:sta|encoder|decoder))(?=.*(?:norm|bn|bias)).*$"
+      weight_decay: 0.
+  lr: 0.0002
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+# Training schedule
+epoches: 5
+clip_max_norm: 0.1
+
+# LR Scheduler
+lrsheduler: flatcosine
+lr_gamma: 0.5
+warmup_iter: 500
+flat_epoch: 20
+no_aug_epoch: 5
+
+# Runtime settings
+print_freq: 100
+checkpoint_freq: 5
+sync_bn: True
+find_unused_parameters: True
+use_amp: True
+use_ema: False # We manage EMA manually for Mean Teacher
+
+scaler:
+  type: GradScaler
+  enabled: True
