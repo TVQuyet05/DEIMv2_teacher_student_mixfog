@@ -209,10 +209,10 @@ def main():
     base_dir = Path(__file__).resolve().parent.parent.parent
     
     # Source YOLO dataset
-    yolo_base = base_dir / "datasets" / "clear_cityscapes_YOLO"
+    yolo_base = base_dir / "datasets" / "foggy_cityscapes"
     
     # Destination COCO dataset
-    coco_base = base_dir / "datasets" / "clear_cityscapes_COCO"
+    coco_base = base_dir / "datasets" / "foggy_zurich_COCO"
     
     print("=" * 60)
     print("YOLO to COCO Conversion for Clear Cityscapes Dataset")

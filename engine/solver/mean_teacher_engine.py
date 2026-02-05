@@ -39,36 +39,26 @@ def sigmoid_rampup(current_epoch, rampup_length):
 
 # ==================== Noise Augmentation ====================
 # Similar to add_random_noise in train_dual_mean_teacher.py (from helpers/add_noise.py)
-noise_augmentation = A.Compose([
-    A.OneOf([
-        A.GaussNoise(var_limit=(10.0, 50.0), p=1.0),
-        A.ISONoise(color_shift=(0.01, 0.05), intensity=(0.1, 0.5), p=1.0),
-        A.MultiplicativeNoise(multiplier=(0.9, 1.1), per_channel=True, p=1.0),
-    ], p=0.5),
-    A.OneOf([
-        A.MotionBlur(blur_limit=7, p=1.0),
-        A.GaussianBlur(blur_limit=(3, 7), p=1.0),
-        A.Defocus(radius=(3, 5), alias_blur=(0.1, 0.5), p=1.0),
-    ], p=0.3),
-    A.OneOf([
-        A.RandomBrightnessContrast(brightness_limit=0.2, contrast_limit=0.2, p=1.0),
-        A.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1, p=1.0),
-    ], p=0.4),
-    ToTensorV2(),
+# appearance/noise augmentation – photometric only, no geometric changes
+noise_aug_student = A.Compose([
+    A.GaussianBlur(blur_limit=(3, 7), p=0.5),
+    A.RandomBrightnessContrast(0.2, 0.2, p=0.5),
 ])
 
 
 def add_random_noise(batch_imgs: torch.Tensor, device: torch.device) -> torch.Tensor:
     """
     Add random noise augmentation to batch images
-    Corresponds to add_random_noise() used in train_dual_mean_teacher.py lines 411-413
+    batch_imgs: torch tensor [B,3,H,W] normalized (0-1 range) float32
+    return: torch tensor [B,3,H,W], dtype=float32, normalized (0-1 range)
     
     Args:
         batch_imgs: torch tensor [B, C, H, W] normalized (0-1 range)
         device: target device
     Returns:
-        torch tensor [B, C, H, W] with noise applied
+        torch tensor [B, C, H, W] with noise applied, same dtype and range as input
     """
+    # Ensure on CPU for albumentations
     imgs = batch_imgs.detach().cpu()
     
     # Check if normalized (values in 0-1 range) or already in 0-255
@@ -76,16 +66,18 @@ def add_random_noise(batch_imgs: torch.Tensor, device: torch.device) -> torch.Te
     if is_normalized:
         imgs = (imgs * 255).clamp(0, 255)
     
-    imgs = imgs.to(torch.uint8)
+    # Convert to uint8 for albumentations
+    imgs_uint8 = imgs.to(torch.uint8)
 
     out = []
-    for img in imgs:  # img shape: [C, H, W]
-        # Convert to HWC for albumentations
+    for img in imgs_uint8:  # img shape: [3,H,W]
+        # convert to HWC for albumentations
         img_np = img.permute(1, 2, 0).numpy()
-        # Apply augmentation (expects uint8 in 0-255)
-        aug = noise_augmentation(image=img_np)['image']
-        # ToTensorV2 outputs [C, H, W] float32 in 0-255
-        out.append(aug)
+        # albumentations expects dtype=uint8 in 0–255
+        aug = noise_aug_student(image=img_np)['image']
+        # Convert back to CHW tensor
+        aug_tensor = torch.from_numpy(aug).permute(2, 0, 1).float()
+        out.append(aug_tensor)
 
     noisy_batch = torch.stack(out, dim=0)
     
@@ -268,6 +260,7 @@ def train_one_epoch_mean_teacher(
     mixstyle_alpha = kwargs.get('mixstyle_alpha', 0.3)  # line 425 in YOLO
     use_mixstyle = kwargs.get('use_mixstyle', True)
     use_noise_aug = kwargs.get('use_noise_aug', True)
+    use_noise_aug = False
 
     # Calculate current consistency weight with sigmoid rampup (lines 406-407 in YOLO)
     current_consistency_weight = weight_consistency_loss * sigmoid_rampup(epoch, rampup_length)

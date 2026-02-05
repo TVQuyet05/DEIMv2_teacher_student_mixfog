@@ -8,3 +8,5 @@ tensorboard
 scipy
 calflops
 transformers
+opencv-python-headless
+albumentations
