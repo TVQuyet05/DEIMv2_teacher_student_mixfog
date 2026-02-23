@@ -228,12 +228,12 @@ def train_one_epoch_mean_teacher(
         epoch: Current epoch
         max_norm: Max gradient norm for clipping (10.0 in YOLO, line 510)
         **kwargs: Additional arguments including:
-            - alpha: EMA decay for teacher update (0.99 in YOLO)
-            - rampup_length: Epochs for consistency weight rampup (20 in YOLO)
-            - weight_consistency_loss: Max consistency weight (opt.weight_consistency_loss in YOLO)
-            - mixstyle_alpha: MixStyle interpolation strength (0.3 in YOLO)
-            - use_mixstyle: Whether to use MixStyle
-            - use_noise_aug: Whether to use noise augmentation
+            - ema_decay: EMA decay for teacher update (default 0.99)
+            - rampup_epochs: Epochs for consistency weight rampup (default 20)
+            - consistency_weight: Max consistency weight (default 1.0)
+            - mixstyle_alpha: MixStyle interpolation strength (default 0.3)
+            - use_mixstyle: Whether to use MixStyle (default True)
+            - use_noise_aug: Whether to use noise augmentation (default False)
     """
     # Set models to appropriate modes
     student_model.train()
@@ -253,14 +253,13 @@ def train_one_epoch_mean_teacher(
     scaler: GradScaler = kwargs.get('scaler', None)
     lr_warmup_scheduler: Warmup = kwargs.get('lr_warmup_scheduler', None)
     
-    # Mean Teacher specific params (matching YOLO variable names)
-    alpha = kwargs.get('alpha', 0.99)  # EMA decay, line 186 in YOLO
-    rampup_length = kwargs.get('rampup_length', 20)  # line 406 in YOLO
-    weight_consistency_loss = kwargs.get('weight_consistency_loss', 1.0)  # opt.weight_consistency_loss
-    mixstyle_alpha = kwargs.get('mixstyle_alpha', 0.3)  # line 425 in YOLO
+    # Mean Teacher specific params (matching config file keys)
+    alpha = kwargs.get('ema_decay', 0.99)  # EMA decay for teacher update
+    rampup_length = kwargs.get('rampup_epochs', 20)  # Epochs for consistency weight rampup
+    weight_consistency_loss = kwargs.get('consistency_weight', 1.0)  # Max consistency weight
+    mixstyle_alpha = kwargs.get('mixstyle_alpha', 0.3)  # MixStyle interpolation strength
     use_mixstyle = kwargs.get('use_mixstyle', True)
-    use_noise_aug = kwargs.get('use_noise_aug', True)
-    use_noise_aug = False
+    use_noise_aug = kwargs.get('use_noise_aug', False)  # Disabled by default
 
     # Calculate current consistency weight with sigmoid rampup (lines 406-407 in YOLO)
     current_consistency_weight = weight_consistency_loss * sigmoid_rampup(epoch, rampup_length)

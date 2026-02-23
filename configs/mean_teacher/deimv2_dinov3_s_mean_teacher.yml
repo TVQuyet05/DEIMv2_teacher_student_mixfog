@@ -14,9 +14,9 @@ task: mean_teacher
 # Mean Teacher specific configuration
 mean_teacher:
   # EMA decay for teacher update (baseline for batch=32)
-  ema_decay: 0.99
+  ema_decay: 0.996
   # Rampup length for consistency weight (proportional to epochs)
-  rampup_epochs: 16
+  rampup_epochs: 4
   # Max consistency weight
   consistency_weight: 1.0
   # MixStyle alpha
